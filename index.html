@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Origami Ravine</title>
+<meta name="claude:search" content="A playable 2.5D browser platformer: roll a soft cube through a low-poly origami jungle of linked rooms. Flip between spring, stone and wing faces to jump high, smash cracked rock and glide, find keys and paper cranes, and open the great chest of each phase. Teal river, mossy rocks and waterfalls; played with the keyboard, a gamepad or on-screen touch buttons on phones.">
+<link rel="icon" href="favicon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="theme-color" content="#123a36">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Origami Ravine">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;overscroll-behavior:none;background:#123a36;color:#fff4dc;font:16px/1.4 system-ui,sans-serif;overflow:hidden}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block;outline:none;background:#123a36;touch-action:none}
+#load{position:fixed;inset:0;display:grid;place-content:center;gap:18px;text-align:center;background:#123a36}
+h1{margin:0;font-size:52px;line-height:1.05;letter-spacing:1px}
+h1 b{color:#ffd14d}
+#bar{width:min(320px,70vw);height:12px;border-radius:6px;background:#0b2623;overflow:hidden}
+#fill{height:100%;width:0;background:#ee5a9c;transition:width .2s}
+#msg{font-size:14px;color:#a7c4bd}
+#tip{position:fixed;right:14px;bottom:108px;text-align:right;max-width:240px;font-size:13px;color:#a7c4bd;pointer-events:none}
+#turn{position:fixed;inset:0;display:none;place-content:center;gap:12px;text-align:center;padding:24px;background:#123a36;z-index:5;font-size:20px}
+#turn svg{margin:auto}
+@media (pointer:coarse){
+  #tip{display:none}
+}
+@media (pointer:coarse) and (orientation:portrait){#turn{display:grid}}
+#bar2{position:fixed;right:12px;top:118px;display:flex;flex-direction:column;align-items:flex-end;gap:8px;opacity:.85}
+#bar2 button{min-height:40px;padding:0 16px;border:0;border-radius:22px;background:#0b2623cc;color:#fff4dc;font:inherit;font-size:14px;cursor:pointer}
+#bar2 button:focus-visible{outline:2px solid #ffd14d}
+#help{position:fixed;inset:0;display:none;place-content:center;background:#123a36ee;z-index:6;padding:20px}
+#help div{max-width:460px;background:#0b2623;border-radius:18px;padding:22px 24px;line-height:1.5}
+#help h2{margin:0 0 10px;font-size:22px;color:#ffd14d}
+#help p{margin:0 0 10px}
+#help button{min-height:44px;padding:0 22px;border:0;border-radius:22px;background:#ee5a9c;color:#fff;font:inherit;cursor:pointer}
+#help.on{display:grid}
+</style>
+</head>
+<body>
+<canvas id="c" tabindex="-1"></canvas>
+<div id="load">
+  <h1>ORIGAMI<br><b>RAVINE</b></h1>
+  <div id="bar"><div id="fill"></div></div>
+  <div id="msg">Loading the jungle… (about 13 MB)</div>
+</div>
+<div id="turn">
+  <svg width="72" height="72" viewBox="0 0 72 72" aria-hidden="true"><rect x="22" y="8" width="28" height="50" rx="5" fill="none" stroke="#ffd14d" stroke-width="4"/><path d="M14 52a24 24 0 0 0 30 12" fill="none" stroke="#ee5a9c" stroke-width="4"/><path d="M40 58l5 6-7 3" fill="none" stroke="#ee5a9c" stroke-width="4"/></svg>
+  <div>Turn your phone sideways to play</div>
+</div>
+<div id="tip">Keyboard or gamepad needed · click the game if keys don't respond</div>
+<div id="bar2"><button id="fs" type="button">Full screen</button><button id="inst" type="button" hidden>Install app</button></div>
+<div id="help" role="dialog" aria-labelledby="hh"><div>
+  <h2 id="hh">Play full screen</h2>
+  <p><b>iPhone / iPad:</b> tap the Share button in Safari, then <b>Add to Home Screen</b>. Open Origami Ravine from your home screen: it fills the whole screen.</p>
+  <p><b>Android:</b> tap Chrome's ⋮ menu, then <b>Add to Home screen</b> or <b>Install app</b>.</p>
+  <button id="hclose" type="button">Got it</button>
+</div></div>
+<script>
+// Unity 6000.7 crashes at the first touch where the browser has JSPI (Unity issue UUM-164207).
+// Hiding it before the loader runs makes Unity use its own fallback. Remove once Unity fixes it.
+delete WebAssembly.promising; delete WebAssembly.Suspending;
+</script>
+<script>
+{
+  const canvas = document.getElementById('c'), fill = document.getElementById('fill'), msg = document.getElementById('msg');
+  const touch = matchMedia('(pointer:coarse)').matches;
+  // phones have very dense screens: cap the render resolution so the game stays smooth
+  const dpr = Math.min(devicePixelRatio || 1, touch ? 1.5 : 2);
+  ['contextmenu', 'gesturestart', 'dblclick'].forEach(t => document.addEventListener(t, e => e.preventDefault()));
+  document.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
+  canvas.addEventListener('pointerdown', () => canvas.focus());
+  const config = {
+    dataUrl: 'Build/Web.data.unityweb',
+    frameworkUrl: 'Build/Web.framework.js.unityweb',
+    codeUrl: 'Build/Web.wasm.unityweb',
+    streamingAssetsUrl: 'StreamingAssets',
+    companyName: 'Claude Experiments', productName: 'Origami Ravine', productVersion: '0.1.0',
+    matchWebGLToCanvasSize: true,
+    devicePixelRatio: dpr,
+    showBanner: (text, type) => { if (type === 'error') msg.textContent = text; },
+  };
+  // ---- full screen: real full screen where the browser allows it; otherwise (iPhone, or inside a
+  // frame that forbids it) explain how to add the game to the home screen, which opens it full screen
+  const fs = document.getElementById('fs'), inst = document.getElementById('inst'), help = document.getElementById('help');
+  const el = document.documentElement;
+  const installed = matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches || navigator.standalone;
+  const canFs = (el.requestFullscreen || el.webkitRequestFullscreen) && (document.fullscreenEnabled || document.webkitFullscreenEnabled);
+  const showHelp = () => help.classList.add('on');
+  document.getElementById('hclose').addEventListener('click', () => { help.classList.remove('on'); canvas.focus(); });
+  if (installed) fs.hidden = true;
+  fs.addEventListener('click', () => {
+    if (!canFs) return showHelp();
+    const go = el.requestFullscreen ? el.requestFullscreen() : el.webkitRequestFullscreen();
+    Promise.resolve(go)
+      .then(() => screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape').catch(() => {}))
+      .catch(showHelp);
+  });
+  const fsChange = () => { fs.hidden = installed || !!(document.fullscreenElement || document.webkitFullscreenElement); };
+  document.addEventListener('fullscreenchange', fsChange); document.addEventListener('webkitfullscreenchange', fsChange);
+  // Android Chrome offers a proper install prompt
+  let promptEvent = null;
+  addEventListener('beforeinstallprompt', e => { e.preventDefault(); promptEvent = e; inst.hidden = false; });
+  inst.addEventListener('click', () => { if (promptEvent) { promptEvent.prompt(); promptEvent = null; inst.hidden = true; } });
+  addEventListener('appinstalled', () => { inst.hidden = true; });
+  const s = document.createElement('script');
+  s.src = 'Build/Web.loader.js';
+  s.onload = () => createUnityInstance(canvas, config, p => { fill.style.width = (p * 100) + '%'; })
+    .then(i => { document.getElementById('load').remove(); canvas.focus(); })
+    .catch(e => { msg.textContent = 'Could not start the game: ' + e; });
+  s.onerror = () => { msg.textContent = 'Could not load the game files.'; };
+  document.body.appendChild(s);
+}
+</script>
+</body>
+</html>
